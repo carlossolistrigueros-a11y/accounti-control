@@ -40,6 +40,8 @@ let ui = {
   stmtSubtab: 'balance', // 'balance' | 'resultados' | 'patrimonio'
   errorMsg: '',
   successMsg: '',
+  globalNotice: '',
+  confirmDeleteEntryId: null,
   editingBizId: null, // null | 'new' | biz.id
   manualLines: [
     { accountCode: '1102', side: 'debe', amount: '' },
@@ -97,6 +99,7 @@ const ICONS = {
   negocios: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h1"/><path d="M9 13h1"/><path d="M9 17h1"/></svg>`,
   plus: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   trash: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  undo: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>`,
   download: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
   print: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`
 };
@@ -217,19 +220,36 @@ function renderOnboarding() {
 // ==================== TOP BAR & BOTTOM NAV ====================
 
 function renderTopBar(biz) {
+  const undoStack = Array.isArray(biz.deletedEntries) ? biz.deletedEntries : [];
+  const hasUndo = undoStack.length > 0;
   return `
     <header class="top-bar">
       <div class="brand-row">
         <div class="brand-icon">${ICONS.logo}</div>
         <div style="min-width:0;">
           <div style="font-weight:800; font-size:14.5px; line-height:1.1;">ACCOUNTI Control</div>
-          <div class="text-xs muted">${esc(biz.vatName)} ${biz.vatRate}% · ${esc(biz.incomeTaxName)} ${biz.incomeTaxRate}%</div>
+          <div class="text-xs muted" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(biz.vatName)} ${biz.vatRate}% · Renta ${biz.incomeTaxRate}%</div>
         </div>
       </div>
 
-      <select id="active-biz-switcher" class="biz-switcher" aria-label="Cambiar negocio activo">
-        ${state.businesses.map((b) => `<option value="${b.id}" ${b.id === biz.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
-      </select>
+      <div class="top-actions">
+        <button
+          id="btn-global-undo"
+          type="button"
+          class="undo-btn ${hasUndo ? 'has-undo' : ''}"
+          ${hasUndo ? '' : 'disabled'}
+          title="${hasUndo ? 'Deshacer última eliminación de asiento' : 'Sin asientos eliminados por revertir'}"
+          aria-label="Deshacer eliminación de asiento"
+        >
+          ${ICONS.undo}
+          <span>Undo</span>
+          ${hasUndo ? `<span class="undo-count tabular">${undoStack.length}</span>` : ''}
+        </button>
+
+        <select id="active-biz-switcher" class="biz-switcher" style="max-width:128px;" aria-label="Cambiar negocio activo">
+          ${state.businesses.map((b) => `<option value="${b.id}" ${b.id === biz.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+        </select>
+      </div>
     </header>
   `;
 }
@@ -953,6 +973,34 @@ function renderNegociosTab(activeBiz) {
 
 // ==================== MAIN RENDER & EVENTS ====================
 
+function renderDeleteConfirmModal(biz) {
+  if (!ui.confirmDeleteEntryId) return '';
+  const idx = biz.entries.findIndex((e) => e.id === ui.confirmDeleteEntryId);
+  if (idx === -1) return '';
+  const entry = biz.entries[idx];
+  const totalDebe = r2((entry.lines || []).reduce((s, l) => s + (Number(l.debe) || 0), 0));
+
+  return `
+    <div id="delete-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="del-modal-title">
+      <div class="modal-card">
+        <div class="section-label" style="color:var(--error);">Confirmar eliminación</div>
+        <h2 id="del-modal-title">¿Eliminar el Asiento #${idx + 1}?</h2>
+        <div style="padding:10px 12px; border-radius:11px; background:var(--surface-alt); border:1px solid var(--border); display:flex; flex-direction:column; gap:3px;">
+          <strong class="text-sm">${esc(entry.description)}</strong>
+          <span class="text-xs muted tabular">Fecha: ${esc(entry.date)} · Total: ${fmtMoney(totalDebe, biz.currency)}</span>
+        </div>
+        <p class="text-xs muted">
+          Al confirmar, se actualizarán automáticamente el Libro Mayor y los Estados Financieros. Podrás revertir esta eliminación desde cualquier pantalla usando el botón <strong>Undo</strong> arriba.
+        </p>
+        <div class="grid-2" style="margin-top:4px;">
+          <button id="btn-cancel-delete-entry" type="button" class="btn btn-secondary">Cancelar</button>
+          <button id="btn-confirm-delete-entry" type="button" class="btn btn-danger" style="font-weight:800;">Sí, eliminar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderApp() {
   const biz = getActiveBusiness();
   if (!biz) {
@@ -974,8 +1022,12 @@ function renderApp() {
   return `
     <div class="app-shell">
       ${renderTopBar(biz)}
-      <main class="main-scroll">${body}</main>
+      <main class="main-scroll">
+        ${ui.globalNotice ? `<div class="alert ok no-print" style="display:flex; justify-content:space-between; align-items:center; gap:8px;"><span>${esc(ui.globalNotice)}</span><button id="btn-dismiss-notice" type="button" style="background:none; border:none; color:inherit; font-weight:900; cursor:pointer;">✕</button></div>` : ''}
+        ${body}
+      </main>
       ${renderBottomNav()}
+      ${renderDeleteConfirmModal(biz)}
     </div>
   `;
 }
@@ -1091,6 +1143,60 @@ function bindEvents() {
     saveState(state);
     ui.errorMsg = '';
     ui.successMsg = '';
+    ui.globalNotice = '';
+    ui.confirmDeleteEntryId = null;
+    hapticFeedback('tap', state.settings.haptics);
+    render();
+  });
+
+  // Global Undo (available on every screen, per active business)
+  document.getElementById('btn-global-undo')?.addEventListener('click', () => {
+    const biz = getActiveBusiness();
+    if (!biz || !Array.isArray(biz.deletedEntries) || biz.deletedEntries.length === 0) return;
+    const restored = biz.deletedEntries.pop();
+    if (!restored || !restored.entry) return;
+    const insertAt = Math.max(0, Math.min(Number(restored.index) || 0, biz.entries.length));
+    biz.entries.splice(insertAt, 0, restored.entry);
+    ui.confirmDeleteEntryId = null;
+    ui.globalNotice = `Asiento restaurado: "${restored.entry.description || 'Asiento contable'}".`;
+    saveState(state);
+    hapticFeedback('success', state.settings.haptics);
+    render();
+  });
+
+  // Dismiss global notice
+  document.getElementById('btn-dismiss-notice')?.addEventListener('click', () => {
+    ui.globalNotice = '';
+    render();
+  });
+
+  // Delete Entry Confirmation Modal
+  document.getElementById('btn-cancel-delete-entry')?.addEventListener('click', () => {
+    ui.confirmDeleteEntryId = null;
+    render();
+  });
+  document.getElementById('delete-modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'delete-modal-backdrop') {
+      ui.confirmDeleteEntryId = null;
+      render();
+    }
+  });
+  document.getElementById('btn-confirm-delete-entry')?.addEventListener('click', () => {
+    const biz = getActiveBusiness();
+    if (!biz || !ui.confirmDeleteEntryId) return;
+    const idx = biz.entries.findIndex((e) => e.id === ui.confirmDeleteEntryId);
+    if (idx === -1) {
+      ui.confirmDeleteEntryId = null;
+      render();
+      return;
+    }
+    const [removed] = biz.entries.splice(idx, 1);
+    if (!Array.isArray(biz.deletedEntries)) biz.deletedEntries = [];
+    biz.deletedEntries.push({ entry: removed, index: idx });
+    if (biz.deletedEntries.length > 20) biz.deletedEntries.shift();
+    ui.confirmDeleteEntryId = null;
+    ui.globalNotice = `Asiento eliminado: "${removed.description || 'Asiento contable'}". Usa el botón Undo arriba para revertirlo.`;
+    saveState(state);
     hapticFeedback('tap', state.settings.haptics);
     render();
   });
@@ -1245,11 +1351,10 @@ function bindEvents() {
     });
   }
 
-  // Delete journal entry
+  // Delete journal entry (opens confirmation modal)
   document.querySelectorAll('.del-entry-btn').forEach((btn) => btn.addEventListener('click', () => {
-    const biz = getActiveBusiness();
-    biz.entries = biz.entries.filter((e) => e.id !== btn.dataset.delEntry);
-    saveState(state);
+    ui.confirmDeleteEntryId = btn.dataset.delEntry;
+    ui.globalNotice = '';
     hapticFeedback('tap', state.settings.haptics);
     render();
   }));
@@ -1310,6 +1415,8 @@ function bindEvents() {
     state.activeBusinessId = b.dataset.selectBiz;
     saveState(state);
     ui.tab = 'resumen';
+    ui.globalNotice = '';
+    ui.confirmDeleteEntryId = null;
     hapticFeedback('tap', state.settings.haptics);
     render();
   }));
@@ -1381,11 +1488,25 @@ function bindEvents() {
     ui.screen = 'onboarding';
     ui.tab = 'resumen';
     ui.editingBizId = null;
+    ui.confirmDeleteEntryId = null;
+    ui.globalNotice = '';
     render();
   });
 }
 
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && ui.confirmDeleteEntryId) {
+    ui.confirmDeleteEntryId = null;
+    render();
+  }
+});
+
 initNativeShell(() => {
+  if (ui.confirmDeleteEntryId) {
+    ui.confirmDeleteEntryId = null;
+    render();
+    return true;
+  }
   if (ui.editingBizId) {
     ui.editingBizId = null;
     render();

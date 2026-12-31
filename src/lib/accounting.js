@@ -88,7 +88,8 @@ export function createBusiness({
     periodLabel: periodLabel || `Periodo Fiscal ${nowYear}`,
     createdAt: todayISO(),
     accounts: buildDefaultChartOfAccounts(vatName, incomeTaxName),
-    entries: []
+    entries: [],
+    deletedEntries: []
   };
 }
 
