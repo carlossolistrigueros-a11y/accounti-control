@@ -609,12 +609,14 @@ function renderEstadosTab(biz, report) {
   const c = biz.currency;
   const bs = report.balanceSheet;
   const is = report.incomeStatement;
+  const cf = report.cashFlow;
   const ts = report.taxSummary;
 
   return `
     <div class="subtabs no-print">
       <button data-ssub="balance" class="ssub-btn chip ${ui.stmtSubtab === 'balance' ? 'active' : ''}">Situación Financiera</button>
       <button data-ssub="resultados" class="ssub-btn chip ${ui.stmtSubtab === 'resultados' ? 'active' : ''}">Resultado Integral</button>
+      <button data-ssub="flujo" class="ssub-btn chip ${ui.stmtSubtab === 'flujo' ? 'active' : ''}">Flujos de Efectivo</button>
       <button data-ssub="patrimonio" class="ssub-btn chip ${ui.stmtSubtab === 'patrimonio' ? 'active' : ''}">Patrimonio y Fiscal</button>
     </div>
 
@@ -710,6 +712,51 @@ function renderEstadosTab(biz, report) {
         <div class="stmt-row grand tabular" style="color:${is.netProfit >= 0 ? 'var(--success)' : 'var(--error)'};">
           <span>${is.netProfit >= 0 ? 'UTILIDAD NETA DEL PERIODO' : 'PÉRDIDA NETA DEL PERIODO'}</span>
           <span>${fmtMoney(is.netProfit, c)}</span>
+        </div>
+      </section>
+    ` : ''}
+
+    ${ui.stmtSubtab === 'flujo' ? `
+      <section class="card-flush">
+        <div class="stmt-head">
+          <div style="font-size:11px; opacity:0.88; font-weight:700;">NIIF PARA PYMES · SECCIÓN 7 (MÉTODO DIRECTO)</div>
+          <div style="font-size:16px; font-weight:800;">Estado de Flujos de Efectivo</div>
+          <div style="font-size:12px; opacity:0.9;">${esc(biz.name)} · ${esc(biz.periodLabel)}</div>
+        </div>
+
+        <div class="stmt-section">Actividades de Operación (Sección 7.4)</div>
+        ${cf.operatingItems.length === 0
+          ? `<div class="stmt-row muted"><span>Sin flujos de efectivo operativos</span><span>${fmtMoney(0, c)}</span></div>`
+          : cf.operatingItems.map((it) => `<div class="stmt-row tabular"><span>${esc(it.label)}</span><span style="color:${it.amount >= 0 ? 'var(--success)' : 'var(--error)'};">${fmtMoney(it.amount, c)}</span></div>`).join('')}
+        <div class="stmt-row subtotal tabular"><span>Flujo Neto de Operación</span><span>${fmtMoney(cf.operatingTotal, c)}</span></div>
+
+        <div class="stmt-section">Actividades de Inversión (Sección 7.5)</div>
+        ${cf.investingItems.length === 0
+          ? `<div class="stmt-row muted"><span>Sin flujos de inversión</span><span>${fmtMoney(0, c)}</span></div>`
+          : cf.investingItems.map((it) => `<div class="stmt-row tabular"><span>${esc(it.label)}</span><span style="color:${it.amount >= 0 ? 'var(--success)' : 'var(--error)'};">${fmtMoney(it.amount, c)}</span></div>`).join('')}
+        <div class="stmt-row subtotal tabular"><span>Flujo Neto de Inversión</span><span>${fmtMoney(cf.investingTotal, c)}</span></div>
+
+        <div class="stmt-section">Actividades de Financiación (Sección 7.6)</div>
+        ${cf.financingItems.length === 0
+          ? `<div class="stmt-row muted"><span>Sin flujos de financiación</span><span>${fmtMoney(0, c)}</span></div>`
+          : cf.financingItems.map((it) => `<div class="stmt-row tabular"><span>${esc(it.label)}</span><span style="color:${it.amount >= 0 ? 'var(--success)' : 'var(--error)'};">${fmtMoney(it.amount, c)}</span></div>`).join('')}
+        <div class="stmt-row subtotal tabular"><span>Flujo Neto de Financiación</span><span>${fmtMoney(cf.financingTotal, c)}</span></div>
+
+        <div class="stmt-row subtotal tabular">
+          <span>Variación Neta del Efectivo</span>
+          <span>${fmtMoney(cf.netCashChange, c)}</span>
+        </div>
+        <div class="stmt-row tabular">
+          <span>Efectivo y Equivalentes al Inicio del Periodo</span>
+          <span>${fmtMoney(cf.openingCash, c)}</span>
+        </div>
+        <div class="stmt-row grand tabular">
+          <span>EFECTIVO Y EQUIVALENTES AL FINAL DEL PERIODO</span>
+          <span>${fmtMoney(cf.closingCash, c)}</span>
+        </div>
+
+        <div style="padding:10px 14px; font-size:12px; font-weight:700; color:${cf.reconciled ? 'var(--success)' : 'var(--error)'}; background:${cf.reconciled ? 'var(--success-soft)' : 'var(--error-soft)'};">
+          ${cf.reconciled ? '✓ Conciliado con Efectivo y Bancos (1101 + 1102) del Estado de Situación Financiera' : 'Revisar conciliación de efectivo'}
         </div>
       </section>
     ` : ''}

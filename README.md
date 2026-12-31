@@ -14,6 +14,7 @@
 - **Estados Financieros según NIIF para PYMES (exportables a PDF / CSV):**
   - **Estado de Situación Financiera** (Sección 4 — Activo/Pasivo Corriente y No Corriente, Patrimonio y verificación automática `Activo = Pasivo + Patrimonio`).
   - **Estado del Resultado Integral** (Sección 5 y 29 — con provisión automática del Impuesto de Renta configurado).
+  - **Estado de Flujos de Efectivo** (Sección 7 — Método Directo clasificado en Actividades de Operación, Inversión y Financiación, conciliado automáticamente con Efectivo y Bancos).
   - **Estado de Cambios en el Patrimonio** (Sección 6) y **Resumen Fiscal del Periodo**.
 
 ---

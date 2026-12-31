@@ -437,6 +437,88 @@ export function computeLedgerAndStatements(business) {
   const bankAcc = ledger.find((a) => a.code === '1102');
   const totalCash = r2((cashAcc ? cashAcc.signedBalance : 0) + (bankAcc ? bankAcc.signedBalance : 0));
 
+  // 4. Estado de Flujos de Efectivo (NIIF para PYMES · Sección 7 — Método Directo)
+  const CASH_CODES = new Set(['1101', '1102']);
+  const opMap = new Map();
+  const invMap = new Map();
+  const finMap = new Map();
+  const addFlow = (map, label, amt) => {
+    map.set(label, r2((map.get(label) || 0) + amt));
+  };
+
+  (business.entries || []).forEach((entry) => {
+    const lines = entry.lines || [];
+    const cashDelta = r2(
+      lines
+        .filter((l) => CASH_CODES.has(l.accountCode))
+        .reduce((s, l) => s + (Number(l.debe) || 0) - (Number(l.haber) || 0), 0)
+    );
+    if (Math.abs(cashDelta) < 0.005) return; // Non-cash or internal Cash <-> Bank transfer
+
+    let nonCash = lines.filter((l) => !CASH_CODES.has(l.accountCode));
+
+    // Ignore internal non-cash COGS (5101 debe) / Inventory (1104 haber) pair inside a cash sale entry
+    const cogsIdx = nonCash.findIndex((l) => l.accountCode === '5101' && Number(l.debe) > 0);
+    const invOutIdx = cogsIdx >= 0
+      ? nonCash.findIndex((l) => l.accountCode === '1104' && Math.abs((Number(l.haber) || 0) - (Number(nonCash[cogsIdx].debe) || 0)) <= 0.01)
+      : -1;
+    if (cogsIdx >= 0 && invOutIdx >= 0) {
+      nonCash = nonCash.filter((_, i) => i !== cogsIdx && i !== invOutIdx);
+    }
+
+    nonCash.forEach((l) => {
+      const flow = r2((Number(l.haber) || 0) - (Number(l.debe) || 0));
+      if (Math.abs(flow) < 0.005) return;
+      const acc = accountMap.get(l.accountCode);
+      const cat = acc?.category || 'expense';
+      const code = l.accountCode;
+
+      if (cat === 'asset_noncurrent') {
+        const lbl = flow < 0
+          ? 'Adquisición de propiedades, planta y equipo / intangibles'
+          : 'Cobros por venta de activos no corrientes';
+        addFlow(invMap, lbl, flow);
+      } else if (cat === 'equity') {
+        const lbl = flow >= 0
+          ? 'Aportes de capital de socios'
+          : 'Retiros de socios / dividendos pagados';
+        addFlow(finMap, lbl, flow);
+      } else if (cat === 'liability_noncurrent' || code === '2104') {
+        const lbl = flow >= 0
+          ? 'Obtención de préstamos financieros'
+          : 'Amortización / pago de préstamos financieros';
+        addFlow(finMap, lbl, flow);
+      } else {
+        let lbl = 'Otros flujos de operación';
+        if (cat === 'revenue' || code === '1103') {
+          lbl = 'Cobros procedentes de ventas y clientes';
+        } else if (code === '1104' || code === '5101' || code === '2101') {
+          lbl = 'Pagos a proveedores y compras de inventario';
+        } else if (cat === 'expense' || code === '1106' || code === '2103') {
+          lbl = 'Pagos de gastos operativos y personal';
+        } else if (code === '1105' || code === '2102' || code === '2105') {
+          lbl = `Flujos netos de impuestos (${business.vatName} / ${business.incomeTaxName})`;
+        }
+        addFlow(opMap, lbl, flow);
+      }
+    });
+  });
+
+  const toItems = (map) =>
+    Array.from(map.entries())
+      .map(([label, amount]) => ({ label, amount: r2(amount) }))
+      .filter((it) => Math.abs(it.amount) >= 0.01);
+
+  const operatingItems = toItems(opMap);
+  const investingItems = toItems(invMap);
+  const financingItems = toItems(finMap);
+
+  const operatingTotal = r2(operatingItems.reduce((s, i) => s + i.amount, 0));
+  const investingTotal = r2(investingItems.reduce((s, i) => s + i.amount, 0));
+  const financingTotal = r2(financingItems.reduce((s, i) => s + i.amount, 0));
+  const netCashChange = r2(operatingTotal + investingTotal + financingTotal);
+  const cashFlowReconciled = Math.abs(netCashChange - totalCash) <= 0.02;
+
   return {
     ledger,
     trialBalance: {
@@ -475,6 +557,18 @@ export function computeLedgerAndStatements(business) {
       balanceDiff,
       balanceCheckOk
     },
+    cashFlow: {
+      operatingItems,
+      investingItems,
+      financingItems,
+      operatingTotal,
+      investingTotal,
+      financingTotal,
+      openingCash: 0,
+      netCashChange,
+      closingCash: totalCash,
+      reconciled: cashFlowReconciled
+    },
     taxSummary: {
       vatDebit,
       vatCredit,
@@ -493,6 +587,7 @@ export function computeLedgerAndStatements(business) {
 }
 
 export function exportStatementsCSV(business, report) {
+  const cf = report.cashFlow;
   const rows = [
     ['ACCOUNTI CONTROL — ESTADOS FINANCIEROS NIIF PARA PYMES'],
     ['Negocio', business.name],
@@ -523,7 +618,17 @@ export function exportStatementsCSV(business, report) {
     ['TOTAL PASIVOS', report.balanceSheet.totalLiabilities],
     ...report.balanceSheet.equityRows.map((a) => [`Patrimonio - ${a.code} ${a.name}`, a.amount]),
     ['TOTAL PATRIMONIO', report.balanceSheet.totalEquity],
-    ['TOTAL PASIVO + PATRIMONIO', report.balanceSheet.totalLiabilitiesAndEquity]
+    ['TOTAL PASIVO + PATRIMONIO', report.balanceSheet.totalLiabilitiesAndEquity],
+    [],
+    ['ESTADO DE FLUJOS DE EFECTIVO (NIIF SECCIÓN 7 — MÉTODO DIRECTO)', 'MONTO'],
+    ...cf.operatingItems.map((i) => [`Operación - ${i.label}`, i.amount]),
+    ['Flujo Neto de Actividades de Operación', cf.operatingTotal],
+    ...cf.investingItems.map((i) => [`Inversión - ${i.label}`, i.amount]),
+    ['Flujo Neto de Actividades de Inversión', cf.investingTotal],
+    ...cf.financingItems.map((i) => [`Financiación - ${i.label}`, i.amount]),
+    ['Flujo Neto de Actividades de Financiación', cf.financingTotal],
+    ['INCREMENTO / DISMINUCIÓN NETA DE EFECTIVO', cf.netCashChange],
+    ['EFECTIVO Y EQUIVALENTES AL FINAL DEL PERIODO', cf.closingCash]
   ];
 
   return rows
