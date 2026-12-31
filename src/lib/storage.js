@@ -15,7 +15,8 @@ export const fmtNum = (n) => {
   const val = r2(n);
   return val.toLocaleString('es-ES', {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+    maximumFractionDigits: 2,
+    useGrouping: 'always'
   });
 };
 

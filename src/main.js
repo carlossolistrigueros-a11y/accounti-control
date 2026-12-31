@@ -263,15 +263,15 @@ function renderResumenTab(biz, report) {
 
   return `
     <section class="card" style="display:flex; flex-direction:column; gap:10px;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-        <div>
+      <div style="display:flex; flex-direction:column; gap:4px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div class="section-label">Contabilidad Activa</div>
-          <h1 style="margin-top:2px;">${esc(biz.name)}</h1>
-          <div class="text-xs muted">${esc(biz.sector)} · ${esc(biz.periodLabel)} · ${biz.entries.length} asientos</div>
+          <span class="badge ${report.balanceSheet.balanceCheckOk ? 'ok' : 'err'}">
+            ${report.balanceSheet.balanceCheckOk ? 'Conciliado NIIF PYMES ✓' : 'Revisar cuadre'}
+          </span>
         </div>
-        <span class="badge ${report.balanceSheet.balanceCheckOk ? 'ok' : 'err'}">
-          ${report.balanceSheet.balanceCheckOk ? 'NIIF Cuadrado ✓' : 'Revisar'}
-        </span>
+        <h1>${esc(biz.name)}</h1>
+        <div class="text-xs muted">${esc(biz.sector)} · ${esc(biz.periodLabel)} · ${biz.entries.length} asientos</div>
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
