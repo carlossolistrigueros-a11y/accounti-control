@@ -1,4 +1,4 @@
-const CACHE_NAME = 'accounti-control-v2';
+const CACHE_NAME = 'accounti-control-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

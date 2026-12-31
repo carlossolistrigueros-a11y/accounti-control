@@ -13,11 +13,10 @@ export const esc = (s) =>
 
 export const fmtNum = (n) => {
   const val = r2(n);
-  return val.toLocaleString('es-ES', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    useGrouping: 'always'
-  });
+  const abs = Math.abs(val);
+  const [intPart, decPart] = abs.toFixed(2).split('.');
+  const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${val < 0 ? '-' : ''}${groupedInt},${decPart}`;
 };
 
 export const fmtMoney = (n, currency = '$') => {
