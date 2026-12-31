@@ -1,4 +1,4 @@
-import { r2, todayISO, uid } from './storage.js';
+import { fmtNum, r2, todayISO, uid } from './storage.js';
 
 export const ACCOUNT_CATEGORIES = [
   { id: 'asset_current', label: 'Activo Corriente', section: 'Sección 4.5', nature: 'debit' },
@@ -121,7 +121,7 @@ export function validateJournalEntry(lines) {
   const totalDebe = r2(validLines.reduce((s, l) => s + l.debe, 0));
   const totalHaber = r2(validLines.reduce((s, l) => s + l.haber, 0));
   if (totalDebe <= 0 || Math.abs(totalDebe - totalHaber) > 0.01) {
-    return { ok: false, error: `El asiento no cuadra: Debe (${totalDebe}) ≠ Haber (${totalHaber}).` };
+    return { ok: false, error: `El asiento no cuadra: Debe (${fmtNum(totalDebe)}) ≠ Haber (${fmtNum(totalHaber)}).` };
   }
   return { ok: true, lines: validLines, totalDebe, totalHaber };
 }
